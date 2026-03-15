@@ -1,0 +1,101 @@
+-- SQLite schema reference for FICA Temp Job Marketplace.
+CREATE TABLE IF NOT EXISTS USERS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  password TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('worker', 'company')),
+  rating REAL NOT NULL DEFAULT 5,
+  wallet_balance REAL NOT NULL DEFAULT 0,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS JOBS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  location TEXT NOT NULL,
+  salary REAL NOT NULL,
+  description TEXT NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed', 'in_progress', 'completed')),
+  quantity INTEGER NOT NULL DEFAULT 1,
+  hired_count INTEGER NOT NULL DEFAULT 0,
+  lat REAL,
+  lng REAL,
+  company_id INTEGER NOT NULL,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (company_id) REFERENCES USERS(id)
+);
+
+CREATE TABLE IF NOT EXISTS APPLICATIONS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL,
+  worker_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'cancelled', 'approved', 'rejected')),
+  rejection_reason TEXT,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (job_id) REFERENCES JOBS(id),
+  FOREIGN KEY (worker_id) REFERENCES USERS(id)
+);
+
+CREATE TABLE IF NOT EXISTS CHAT_MESSAGES (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL,
+  sender_id INTEGER NOT NULL,
+  receiver_id INTEGER NOT NULL,
+  message TEXT NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (job_id) REFERENCES JOBS(id),
+  FOREIGN KEY (sender_id) REFERENCES USERS(id),
+  FOREIGN KEY (receiver_id) REFERENCES USERS(id)
+);
+
+CREATE TABLE IF NOT EXISTS NOTIFICATIONS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES USERS(id)
+);
+
+CREATE TABLE IF NOT EXISTS ESCROW_TRANSACTIONS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL,
+  company_id INTEGER NOT NULL,
+  worker_id INTEGER NOT NULL,
+  company_amount REAL NOT NULL,
+  held_amount REAL NOT NULL,
+  worker_payout REAL NOT NULL,
+  company_fee REAL NOT NULL,
+  worker_fee REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'funded' CHECK (status IN ('funded', 'released', 'cancelled')),
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (job_id) REFERENCES JOBS(id),
+  FOREIGN KEY (company_id) REFERENCES USERS(id),
+  FOREIGN KEY (worker_id) REFERENCES USERS(id)
+);
+
+CREATE TABLE IF NOT EXISTS RATINGS (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  rater_id INTEGER NOT NULL,
+  target_user_id INTEGER NOT NULL,
+  job_id INTEGER NOT NULL,
+  score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 5),
+  comment TEXT NOT NULL,
+  createdAt DATETIME NOT NULL,
+  updatedAt DATETIME NOT NULL,
+  FOREIGN KEY (rater_id) REFERENCES USERS(id),
+  FOREIGN KEY (target_user_id) REFERENCES USERS(id),
+  FOREIGN KEY (job_id) REFERENCES JOBS(id)
+);

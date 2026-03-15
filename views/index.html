@@ -1,0 +1,460 @@
+<!-- FICA marketplace frontend redesigned to match provided layout. -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FICA - Temp Job Marketplace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Leaflet.js CSS for OpenStreetMap -->
+  <link rel="icon" href="/public/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <link rel="stylesheet" href="/public/css/styles.css" />
+  <style>
+    /* Layout Styles for Market View */
+    .market-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 24px;
+      align-items: start;
+      padding: 20px 0;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      padding: 20px;
+      border: 1px solid #f1f5f9;
+    }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-weight: 500; margin-bottom: 6px; color: #334155; font-size: 0.9rem; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+    .form-row { display: flex; gap: 12px; }
+    .muted-note { font-size: 0.85rem; color: #64748b; margin-bottom: 15px; }
+    @media (max-width: 992px) { .market-layout { grid-template-columns: 1fr; } .sidebar { display: none; } }
+    .badge-quantity { background: #e0f2fe; color: #0284c7; padding: 4px 8px; border-radius: 4px; font-size: 0.85rem; font-weight: 600; display: inline-block; margin-top: 5px;}
+  </style>
+</head>
+<body>
+  <!-- Top notification banner for success/error messages. -->
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+  </div>
+
+  <div id="notification-banner" class="notification-banner hidden"></div>
+
+  <div class="page-wrapper">
+    <!-- Main application frame. -->
+    <div class="app-frame">
+      <header class="main-header">
+        <div class="brand-block">
+          <h1>FICA</h1>
+        </div>
+        <nav class="main-nav">
+          <button class="nav-link active" data-tab="home">Trang chủ</button>
+          <button class="nav-link" data-tab="jobs">Tìm việc</button>
+          <button class="nav-link" data-tab="map">Bản đồ việc làm</button>
+          <button class="nav-link hidden" data-tab="find-workers">Tìm ứng viên</button>
+          <button class="nav-link hidden" data-tab="payment">Thanh toán</button>
+          <button class="nav-link hidden" data-tab="company">Doanh nghiệp</button>
+          <button class="nav-link hidden" data-tab="profile">Hồ sơ</button>
+        </nav>
+        <div class="auth-tools">
+          <button id="open-register-btn" class="ghost-btn">Đăng ký</button>
+          <button id="open-login-btn" class="primary-btn">Đăng nhập</button>
+          <button id="logout-btn" class="primary-btn hidden">Đăng xuất</button>
+        </div>
+      </header>
+
+      <!-- Auth panel opens like utility card; keeps full JWT flow. -->
+      <section id="auth-panel" class="auth-panel hidden">
+        <div class="auth-grid">
+          <form id="register-form" class="auth-card">
+            <h3>Tạo tài khoản</h3>
+            <input type="text" name="name" placeholder="Họ và tên" required />
+            <input type="email" name="email" placeholder="Email" required />
+            <input type="text" name="phone" placeholder="Số điện thoại" required />
+            <input type="password" name="password" placeholder="Mật khẩu" required />
+            <select name="role" required>
+              <option value="worker">Người lao động</option>
+              <option value="company">Doanh nghiệp</option>
+            </select>
+            <button type="submit" class="primary-btn">Đăng ký</button>
+          </form>
+
+          <form id="login-form" class="auth-card">
+            <h3>Đăng nhập</h3>
+            <input type="email" name="email" placeholder="Email" required />
+            <input type="password" name="password" placeholder="Mật khẩu" required />
+            <button type="submit" class="primary-btn">Đăng nhập</button>
+          </form>
+        </div>
+      </section>
+
+      <main>
+        <div class="market-layout">
+          <!-- Sidebar: Form đăng tuyển (Sticky) -->
+          <aside id="sidebar-card" class="sidebar hidden">
+            <div class="card" style="position: sticky; top: 20px;">
+              <h3 style="margin-top:0;">Đăng tuyển dụng mới</h3>
+              <p id="sidebar-note" class="muted-note">Tiếp cận hàng nghìn nhân sự ngay lập tức.</p>
+              <form id="create-job-form">
+                <div class="form-group">
+                  <label>Tiêu đề công việc</label>
+                  <input type="text" name="title" placeholder="VD: Phục vụ bàn, Giao hàng..." required>
+                </div>
+                <div class="form-group" style="position: relative;">
+                  <label>Địa điểm làm việc</label>
+                  <input type="text" name="location" id="job-location-input" placeholder="Nhập địa điểm..." autocomplete="off" required>
+                  <ul id="location-suggestions" class="suggestions-list hidden"></ul>
+                  <input type="hidden" name="lat" id="job-lat">
+                  <input type="hidden" name="lng" id="job-lng">
+                </div>
+                <div class="form-row">
+                  <div class="form-group" style="flex: 1;">
+                    <label>Mức lương (VNĐ)</label>
+                    <input type="number" name="salary" placeholder="500000" required>
+                  </div>
+                  <div class="form-group" style="flex: 1;">
+                    <label>Số lượng</label>
+                    <input type="number" name="quantity" value="1" min="1" required>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group" style="flex: 1;"><label>Bắt đầu</label><input type="date" name="start_date" required style="width: 100%;"></div>
+                  <div class="form-group" style="flex: 1;"><label>Kết thúc</label><input type="date" name="end_date" required style="width: 100%;"></div>
+                </div>
+                <div class="form-group">
+                  <label>Mô tả chi tiết</label>
+                  <textarea name="description" id="job-desc-textarea" rows="3" placeholder="Yêu cầu công việc..." required style="overflow-y: hidden; resize: none;"></textarea>
+                </div>
+                <button type="submit" class="primary-btn full-width" style="width: 100%;">Đăng tin ngay</button>
+              </form>
+            </div>
+          </aside>
+
+        <div class="content-area">
+          <div id="tab-home" class="tab-pane active">
+            <!-- Hero Section: Modern Layout -->
+            <section class="hero-section">
+              <div class="hero-bg-circle"></div>
+              <div class="hero-content">
+                <div class="hero-text">
+                  <h1>Giải pháp nhân sự<br>thời vụ hàng đầu</h1>
+                  <p>Kết nối doanh nghiệp và người lao động nhanh chóng, minh bạch. Đội ngũ chuyên nghiệp, tận tâm sẵn sàng phục vụ.</p>
+                  <button class="primary-btn" style="min-width: 200px;">Tải ứng dụng ngay</button>
+                </div>
+                <div class="hero-visual">
+                  <img src="https://placehold.co/350x450/e2e8f0/64748b?text=Staff" class="img-staff" alt="Staff Image">
+                  <img src="https://placehold.co/220x440/2f7d64/ffffff?text=App+UI" class="img-phone" alt="Mobile App">
+                </div>
+              </div>
+            </section>
+
+            <!-- Advanced Filter Panel -->
+            <section id="home-filter-section" class="card hidden" style="margin-top: 24px; border-bottom: 4px solid var(--green);">
+              <h4 style="margin-top: 0; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                🔍 Bộ lọc công việc nâng cao
+              </h4>
+              <form id="home-filter-form">
+                <div class="form-row" style="flex-wrap: wrap;">
+                  <div class="form-group" style="flex: 1; min-width: 250px;">
+                    <label>Từ khóa & Địa điểm</label>
+                    <div style="display: flex; gap: 8px;">
+                       <input type="text" id="home-filter-keyword" placeholder="Tên công việc, kỹ năng...">
+                       <input type="text" id="home-filter-location" placeholder="Quận/Huyện...">
+                    </div>
+                  </div>
+                  <div class="form-group" style="flex: 0 0 200px;">
+                    <label>Danh mục</label>
+                    <select id="home-filter-category">
+                      <option value="">Tất cả danh mục</option>
+                      <option value="part-time">Bán thời gian</option>
+                      <option value="event">Sự kiện</option>
+                      <option value="delivery">Giao hàng</option>
+                      <option value="restaurant">Nhà hàng/Khách sạn</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row" style="flex-wrap: wrap;">
+                   <div class="form-group" style="flex: 1; min-width: 180px;">
+                    <label>Khung giờ (VD: 08 - 17)</label>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <input type="number" id="home-filter-hour-start" min="0" max="23" placeholder="Từ">
+                      <input type="number" id="home-filter-hour-end" min="0" max="23" placeholder="Đến">
+                    </div>
+                  </div>
+                  <div class="form-group" style="flex: 1; min-width: 180px;">
+                    <label>Mức lương (VNĐ)</label>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <input type="number" id="home-filter-salary-min" placeholder="Tối thiểu">
+                      <input type="number" id="home-filter-salary-max" placeholder="Tối đa">
+                    </div>
+                  </div>
+                   <div class="form-group" style="flex: 0 0 200px;">
+                    <label>Khoảng cách: <span id="home-distance-display" style="font-weight: 700; color: var(--green);">10</span> km</label>
+                    <input type="range" id="home-filter-distance" min="1" max="50" value="10" style="padding: 0; margin-top: 10px;">
+                  </div>
+                </div>
+
+                <button type="submit" class="primary-btn" style="width: 100%; margin-top: 10px;">Áp dụng bộ lọc và Tìm kiếm</button>
+              </form>
+            </section>
+
+            <h3 style="margin-top: 40px; margin-bottom: 20px;">Công việc nổi bật</h3>
+            <div id="jobs-grid" class="jobs-grid"></div>
+          </div>
+
+          <div id="tab-map" class="tab-pane">
+            <div id="map-container-wrapper">
+              <div id="map-container" style="height: 500px;"></div>
+            </div>
+          </div>
+
+          <div id="tab-jobs" class="tab-pane">
+            <section id="job-detail" class="detail-card hidden">
+              <button id="job-back-btn" class="ghost-btn">Quay lại</button>
+              <div id="job-detail-content"></div>
+              <button id="job-apply-btn" class="primary-btn">Ứng tuyển</button>
+              <div class="chat-box hidden">
+                <h4>Chat công ty - người lao động</h4>
+                <div id="chat-messages" class="chat-messages"></div>
+                <div class="chat-actions">
+                  <input id="chat-receiver-id" type="hidden" />
+                  <input id="chat-input" type="text" placeholder="Nhập tin nhắn" />
+                  <button id="chat-send-btn" class="primary-btn" type="button">Gửi</button>
+                </div>
+              </div>
+            </section>
+
+            <section id="current-jobs-section" class="list-card hidden">
+              <h4 style="color: #2D7A59;">Công việc hiện tại (Đã được duyệt)</h4>
+              <ul id="current-jobs-list"></ul>
+            </section>
+
+            <section id="applications-section" class="list-card hidden">
+              <h4>Danh sách đã ứng tuyển</h4>
+              <ul id="applications-list"></ul>
+            </section>
+
+            <section id="company-manage-section" class="list-card hidden">
+              <h4>Quản lý Job: <span id="manage-job-title"></span></h4>
+
+              <input id="manage-job-id" type="hidden" />
+              <input id="manage-application-id" type="hidden" />
+              <input id="manage-worker-id" type="hidden" />
+              <input id="manage-escrow-id" type="hidden" />
+
+              <div class="job-management-actions" style="display: flex; gap: 10px; align-items: center; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #e5e7eb;">
+                <label for="manage-status" style="font-weight: 500;">Cập nhật trạng thái job:</label>
+                <select id="manage-status">
+                  <option value="open">open</option>
+                  <option value="closed">closed</option>
+                  <option value="in_progress">in_progress</option>
+                  <option value="completed">completed</option>
+                </select>
+                <button id="update-status-btn" class="ghost-btn" type="button">Cập nhật</button>
+              </div>
+              
+              <div class="applicants-split-layout" style="display: flex; gap: 20px; margin-top: 20px;">
+                <div style="flex: 1;">
+                  <h5>Danh sách ứng viên</h5>
+                  <ul id="applicants-list" style="max-height: 300px; overflow-y: auto;"></ul>
+                </div>
+                <div id="worker-detail-panel" class="detail-card hidden" style="flex: 1; border: 1px solid #e5e7eb; padding: 15px; border-radius: 6px;">
+                  <h5>Hồ sơ người lao động</h5>
+                  <div id="worker-info-content"></div>
+                  <div id="worker-actions" class="hidden" style="margin-top: 15px; border-top: 1px solid #e5e7eb; padding-top: 15px; display: flex; flex-direction: column; gap: 10px;">
+                    <button id="approve-worker-btn" class="primary-btn" type="button">Duyệt ứng viên này</button>
+                    <div class="input-group" style="display: flex; gap: 8px;">
+                      <input id="manage-amount" type="number" step="1000" placeholder="Lương (để trống nếu mặc định)" style="flex: 1;" />
+                      <button id="fund-escrow-btn" class="ghost-btn" type="button" style="flex-shrink: 0;">Nạp Escrow</button>
+                    </div>
+                    <div class="input-group" style="display: flex; gap: 8px;">
+                      <button id="release-escrow-btn" class="ghost-btn" type="button" style="width: 100%;">Giải ngân Escrow</button>
+                    </div>
+                  </div>
+                  <form id="rate-worker-form" class="hidden" style="margin-top: 15px; border-top: 1px solid #e5e7eb; padding-top: 15px;">
+                    <h6 style="margin-bottom: 8px;">Đánh giá sau khi hoàn thành</h6>
+                    <div class="input-group" style="display: flex; gap: 8px; margin-bottom: 8px;">
+                      <input type="number" name="score" min="1" max="5" placeholder="Sao (1-5)" required style="width: 100px;" />
+                      <input type="text" name="comment" placeholder="Nhận xét của bạn" required style="flex: 1;" />
+                    </div>
+                    <button type="submit" class="primary-btn" style="width: 100%;">Gửi đánh giá</button>
+                  </form>
+                  <div class="chat-box hidden" style="margin-top: 15px; border-top: 1px solid #e5e7eb; padding-top: 15px;">
+                    <h4>Chat với ứng viên</h4>
+                    <div id="company-chat-messages" class="chat-messages"></div>
+                    <div class="chat-actions">
+                      <input id="company-chat-input" type="text" placeholder="Nhập tin nhắn" />
+                      <button id="company-chat-send-btn" class="primary-btn" type="button">Gửi</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div id="tab-wallet" class="tab-pane">
+            <section class="list-card">
+              <h4>Ví FICA (Demo)</h4>
+              <p id="wallet-balance">Số dư: 0</p>
+              <p class="muted-note">Escrow: Công ty trả 100%, worker nhận 95%, FICA thu 20% công ty + 5% worker.</p>
+              <ul id="escrow-list"></ul>
+            </section>
+          </div>
+
+          <div id="tab-payment" class="tab-pane">
+            <section class="list-card">
+              <h4>Thanh toán & Nạp tiền</h4>
+              <div class="card" style="margin-bottom: 20px; background: var(--green-light);">
+                <h2 id="payment-balance-display" style="margin: 0; color: var(--green);">Số dư: 0đ</h2>
+              </div>
+              <div class="form-group">
+                <label>Số tiền muốn nạp (VNĐ)</label>
+                <input type="number" id="deposit-amount-input" placeholder="VD: 500000">
+              </div>
+              <button id="deposit-funds-btn" class="primary-btn full-width" style="width: 100%;">Nạp tiền vào tài khoản</button>
+            </section>
+          </div>
+
+          <div id="tab-profile" class="tab-pane">
+            <section class="list-card">
+              <h4>Hồ sơ người dùng</h4>
+              <div id="profile-info" style="margin-bottom: 20px;"></div>
+
+              <!-- Worker Profile Content -->
+              <div id="worker-profile-section" class="hidden">
+                <div style="display: flex; flex-direction: column; align-items: center; gap: 15px; margin-bottom: 25px;">
+                  <div style="position: relative;">
+                    <img id="profile-avatar-display" src="https://placehold.co/150x150/e2e8f0/64748b?text=Avatar" alt="Avatar" style="width: 150px; height: 150px; border-radius: 50%; object-fit: cover; border: 4px solid var(--green-light);">
+                    <button id="upload-avatar-btn" class="primary-btn" style="position: absolute; bottom: 0; right: 0; padding: 8px; border-radius: 50%; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                      📷
+                    </button>
+                  </div>
+                  <input type="file" id="avatar-upload-input" accept="image/*" class="hidden">
+                  <p class="muted-note">Nhấn vào icon máy ảnh để thay đổi ảnh đại diện</p>
+                </div>
+
+                <form id="worker-profile-form">
+                  <div class="form-group">
+                    <label>Họ và tên</label>
+                    <input type="text" name="name" id="profile-name-input" placeholder="Nhập họ tên đầy đủ" required>
+                  </div>
+                  <div class="form-group">
+                    <label>Kinh nghiệm làm việc</label>
+                    <textarea id="work-experience-input" name="work_experience" placeholder="VD: 2 năm làm phục vụ tại Nhà hàng X..."></textarea>
+                  </div>
+                  <div class="form-group">
+                    <label>Kỹ năng</label>
+                    <input type="text" id="skills-input" name="skills" placeholder="VD: Giao tiếp, Nấu ăn, Lái xe (phân cách bằng dấu phẩy)">
+                  </div>
+                  <div class="form-group">
+                    <label>Mô tả bản thân</label>
+                    <textarea id="personal-description-input" name="personal_description" rows="3" placeholder="Giới thiệu ngắn về bản thân..."></textarea>
+                  </div>
+                  
+                  <!-- Hidden utility fields for advanced filters -->
+                  <div class="form-row hidden">
+                    <div class="form-group" style="flex: 1;"><label>Từ</label><input type="number" id="available-time-start-input" name="available_time_start"></div>
+                    <div class="form-group" style="flex: 1;"><label>Đến</label><input type="number" id="available-time-end-input" name="available_time_end"></div>
+                  </div>
+                  <div id="available-days-checkboxes" class="hidden">
+                    <input type="checkbox" name="days" value="Mon">
+                    <input type="checkbox" name="days" value="Tue">
+                    <input type="checkbox" name="days" value="Wed">
+                    <input type="checkbox" name="days" value="Thu">
+                    <input type="checkbox" name="days" value="Fri">
+                    <input type="checkbox" name="days" value="Sat">
+                    <input type="checkbox" name="days" value="Sun">
+                  </div>
+
+                  <button type="submit" id="save-profile-btn" class="primary-btn full-width" style="width: 100%;">Cập nhật hồ sơ</button>
+                </form>
+              </div>
+            </section>
+            <section class="list-card">
+              <h4>Thông báo</h4>
+              <ul id="notifications-list"></ul>
+            </section>
+          </div>
+
+          <div id="tab-company" class="tab-pane">
+            <section class="list-card">
+              <h4>Danh sách Doanh nghiệp</h4>
+              <div id="companies-grid" class="jobs-grid"></div>
+            </section>
+          </div>
+
+          <div id="tab-find-workers" class="tab-pane">
+            <section class="list-card">
+              <h4>Tìm kiếm Người lao động</h4>
+              <!-- TODO: Add search/filter inputs here -->
+              <div id="workers-grid" class="jobs-grid"></div>
+            </section>
+          </div>
+        </div> <!-- .content-area -->
+      </div> <!-- .market-layout -->
+    </main>
+
+    <footer class="main-footer-container">
+      <div class="footer-content">
+        <div class="footer-brand-section">
+          <div class="brand-block">
+            <h1>FICA</h1>
+          </div>
+          <div class="app-download-buttons">
+            <a href="#" class="app-store-btn"><img src="https://placehold.co/120x40/000000/FFFFFF?text=App+Store" alt="Download on the App Store"></a>
+            <a href="#" class="google-play-btn"><img src="https://placehold.co/135x40/000000/FFFFFF?text=Google+Play" alt="Get it on Google Play"></a>
+          </div>
+          <ul class="footer-contact-links">
+            <li><a href="#">Ngôn ngữ: Tiếng Việt</a></li>
+            <li><a href="#">Hỗ trợ: 1900 1234</a></li>
+            <li><a href="#">Liên hệ</a></li>
+            <li><a href="#">Khiếu nại</a></li>
+          </ul>
+        </div>
+        <div class="footer-links-section">
+          <div class="footer-column">
+            <h4>Company</h4>
+            <ul>
+              <li><a href="#">Về FICA</a></li>
+              <li><a href="#">Tuyển dụng</a></li>
+              <li><a href="#">Báo chí</a></li>
+              <li><a href="#">Blog</a></li>
+              <li><a href="#">Điều khoản</a></li>
+              <li><a href="#">Chính sách bảo mật</a></li>
+            </ul>
+          </div>
+          <div class="footer-column">
+            <h4>Services</h4>
+            <ul>
+              <li><a href="#">Việc làm thời vụ</a></li>
+              <li><a href="#">Việc làm bán thời gian</a></li>
+              <li><a href="#">Dịch vụ cho Doanh nghiệp</a></li>
+              <li><a href="#">Bảng giá</a></li>
+              <li><a href="#">Câu hỏi thường gặp</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© 2025 FICA. All rights reserved.</p>
+        <div class="social-icons">
+          <a href="#"><img src="https://placehold.co/24x24/a3a3a3/FFFFFF?text=f" alt="Facebook"></a>
+          <a href="#"><img src="https://placehold.co/24x24/a3a3a3/FFFFFF?text=in" alt="Instagram"></a>
+          <a href="#"><img src="https://placehold.co/24x24/a3a3a3/FFFFFF?text=yt" alt="YouTube"></a>
+          <a href="#"><img src="https://placehold.co/24x24/a3a3a3/FFFFFF?text=tw" alt="Twitter"></a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Leaflet.js for OpenStreetMap -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/public/js/app.js"></script>
+</body>
+</html>
